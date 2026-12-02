@@ -423,7 +423,8 @@ class Component extends BaseComponent
         try {
             if ($isArchive) {
                 $this->artifacts->downloadLastRun($componentId, $configId, $branchId);
-                $runArtifactPath = $this->artifacts->getDownloadDir() . '/' . DbtService::COMMAND_RUN;
+                $runArtifactPath = $this->artifacts->getDownloadDir() . '/'
+                    . $this->artifacts->findLatestRunResultsStep();
                 $compiledFinal = DbtCompileHelper::getCompiledSqlFilesContent($runArtifactPath);
             } else {
                 $this->artifacts->downloadByName('compiled_sql.json', $componentId, $configId, $branchId);

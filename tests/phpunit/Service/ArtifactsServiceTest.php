@@ -8,6 +8,7 @@ use DbtTransformation\Component;
 use DbtTransformation\Exception\ArtifactNotFoundException;
 use DbtTransformation\Helper\DbtDocsHelper;
 use DbtTransformation\Service\ArtifactsService;
+use Generator;
 use Keboola\Component\UserException;
 use Keboola\StorageApi\Client as StorageClient;
 use Keboola\StorageApi\Options\FileUploadOptions;
@@ -71,6 +72,56 @@ class ArtifactsServiceTest extends TestCase
         yield 'unsupported command 2' => [
             'dbt deps',
             null,
+        ];
+
+        yield 'build' => [
+            'dbt build --full-refresh',
+            'dbt build',
+        ];
+
+        yield 'selector containing build' => [
+            'dbt run --select tag:rebuild',
+            'dbt run',
+        ];
+
+        yield 'selector containing run' => [
+            'dbt build --select tag:nightly_run',
+            'dbt build',
+        ];
+
+        yield 'run-operation' => [
+            'dbt run-operation grant_select --args "{role: reporter}"',
+            null,
+        ];
+
+        yield 'run-operation with a macro named build' => [
+            'dbt run-operation build',
+            null,
+        ];
+
+        yield 'log level debug before the subcommand' => [
+            'dbt --log-level debug run',
+            'dbt run',
+        ];
+
+        yield 'debug' => [
+            'dbt debug',
+            null,
+        ];
+
+        yield 'docs generate' => [
+            'dbt docs generate',
+            'dbt docs generate',
+        ];
+
+        yield 'source freshness' => [
+            'dbt source freshness',
+            'dbt source freshness',
+        ];
+
+        yield 'seed' => [
+            'dbt seed',
+            'dbt seed',
         ];
     }
 
@@ -199,29 +250,27 @@ class ArtifactsServiceTest extends TestCase
     }
 
     /**
-     * @return array<string, array{array<string, string>, string}>
+     * @return Generator<string, array{array<string, string>, string}>
      */
-    public function runResultsStepsProvider(): array
+    public function runResultsStepsProvider(): Generator
     {
-        return [
-            'only run' => [['dbt run' => '2026-11-26T08:00:00.000000Z'], 'dbt run'],
-            'only build' => [['dbt build' => '2026-11-26T08:00:00.000000Z'], 'dbt build'],
-            'build after run' => [
-                [
-                    'dbt run' => '2026-11-26T08:00:00.000000Z',
-                    'dbt build' => '2026-11-26T08:05:00.000000Z',
-                ],
-                'dbt build',
+        yield 'only run' => [['dbt run' => '2026-11-26T08:00:00.000000Z'], 'dbt run'];
+        yield 'only build' => [['dbt build' => '2026-11-26T08:00:00.000000Z'], 'dbt build'];
+        yield 'build after run' => [
+            [
+                'dbt run' => '2026-11-26T08:00:00.000000Z',
+                'dbt build' => '2026-11-26T08:05:00.000000Z',
             ],
-            'run after build' => [
-                [
-                    'dbt run' => '2026-11-26T08:05:00.000000Z',
-                    'dbt build' => '2026-11-26T08:00:00.000000Z',
-                ],
-                'dbt run',
-            ],
-            'neither' => [['dbt test' => '2026-11-26T08:00:00.000000Z'], 'dbt run'],
+            'dbt build',
         ];
+        yield 'run after build' => [
+            [
+                'dbt run' => '2026-11-26T08:05:00.000000Z',
+                'dbt build' => '2026-11-26T08:00:00.000000Z',
+            ],
+            'dbt run',
+        ];
+        yield 'neither' => [['dbt test' => '2026-11-26T08:00:00.000000Z'], 'dbt run'];
     }
 
     public function testReadFromFileNoZip(): void

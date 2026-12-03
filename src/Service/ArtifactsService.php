@@ -49,21 +49,40 @@ class ArtifactsService
         return $this->downloadDir;
     }
 
+    private const COMMAND_DIRS = [
+        'build' => 'dbt build',
+        'run' => 'dbt run',
+        'docs' => 'dbt docs generate',
+        'test' => 'dbt test',
+        'source' => 'dbt source freshness',
+        'seed' => 'dbt seed',
+    ];
+
+    private const DBT_SUBCOMMANDS = [
+        'build', 'clean', 'clone', 'compile', 'debug', 'deps', 'docs', 'init', 'list', 'ls', 'parse',
+        'retry', 'run', 'run-operation', 'seed', 'show', 'snapshot', 'source', 'test',
+    ];
+
     public function resolveCommandDir(string $command): ?string
     {
-        $commandMap = [
-            'build' => 'dbt build',
-            'run' => 'dbt run',
-            'docs' => 'dbt docs generate',
-            'test' => 'dbt test',
-            'source' => 'dbt source freshness',
-            'seed' => 'dbt seed',
-        ];
+        $subcommand = $this->findDbtSubcommand($command);
+        return $subcommand === null ? null : (self::COMMAND_DIRS[$subcommand] ?? null);
+    }
 
-        foreach ($commandMap as $commandRoot => $dir) {
-            if (strpos($command, $commandRoot) !== false) {
-                return $dir;
+    /**
+     * The subcommand is the first word that is a dbt subcommand; other words (model selectors like
+     * `tag:rebuild`, macro names) must not decide the folder.
+     */
+    private function findDbtSubcommand(string $command): ?string
+    {
+        $words = preg_split('/\s+/', trim($command)) ?: [];
+        $previousWord = '';
+        foreach ($words as $word) {
+            $isLogLevelValue = in_array($previousWord, ['--log-level', '--log-level-file'], true);
+            if (!$isLogLevelValue && in_array($word, self::DBT_SUBCOMMANDS, true)) {
+                return $word;
             }
+            $previousWord = $word;
         }
 
         return null;
@@ -227,6 +246,29 @@ class ArtifactsService
     }
 
     /**
+     * A config can run both `dbt run` and `dbt build`; the step whose run_results.json dbt wrote last wins.
+     */
+    public function findLatestRunResultsStep(): string
+    {
+        $latestStep = null;
+        $latestGeneratedAt = '';
+        foreach ([DbtService::COMMAND_RUN, DbtService::COMMAND_BUILD] as $step) {
+            $path = sprintf('%s/%s/run_results.json', $this->getDownloadDir(), $step);
+            if (!is_file($path)) {
+                continue;
+            }
+
+            $generatedAt = $this->getRunResultsGeneratedAt($path);
+            if ($latestStep === null || $generatedAt > $latestGeneratedAt) {
+                $latestStep = $step;
+                $latestGeneratedAt = $generatedAt;
+            }
+        }
+
+        return $latestStep ?? DbtService::COMMAND_RUN;
+    }
+
+    /**
      * @throws \Keboola\Component\UserException
      */
     public function readFromFile(string $filename): string
@@ -236,6 +278,16 @@ class ArtifactsService
             throw new UserException(sprintf('Missing "%s" file in downloaded artifact', $filename));
         }
         return (string) file_get_contents($file->getPathname());
+    }
+
+    private function getRunResultsGeneratedAt(string $path): string
+    {
+        $runResults = json_decode((string) file_get_contents($path), true);
+        if (!is_array($runResults) || !is_array($runResults['metadata'] ?? null)) {
+            return '';
+        }
+        $generatedAt = $runResults['metadata']['generated_at'] ?? '';
+        return is_string($generatedAt) ? $generatedAt : '';
     }
 
     private function extractArchive(string $sourcePath, string $targetPath): void

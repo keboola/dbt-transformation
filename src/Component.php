@@ -381,10 +381,11 @@ class Component extends BaseComponent
             if ($isArchive) {
                 $this->artifacts->downloadLastRun($componentId, $configId, $branchId);
 
-                $manifestJson = $this->artifacts->readFromFileInStep(DbtService::COMMAND_RUN, 'manifest.json');
+                $runResultsStep = $this->artifacts->findLatestRunResultsStep();
+                $manifestJson = $this->artifacts->readFromFileInStep($runResultsStep, 'manifest.json');
                 /** @var array<string, mixed> $manifest */
                 $manifest = (array) json_decode($manifestJson, true, 512, JSON_THROW_ON_ERROR);
-                $runResultsJson = $this->artifacts->readFromFileInStep(DbtService::COMMAND_RUN, 'run_results.json');
+                $runResultsJson = $this->artifacts->readFromFileInStep($runResultsStep, 'run_results.json');
                 /** @var array<string, array<string, mixed>> $runResults */
                 $runResults = (array) json_decode($runResultsJson, true, 512, JSON_THROW_ON_ERROR);
                 $modelTimingFinal = DbtDocsHelper::getModelTiming($manifest, $runResults);
@@ -422,7 +423,8 @@ class Component extends BaseComponent
         try {
             if ($isArchive) {
                 $this->artifacts->downloadLastRun($componentId, $configId, $branchId);
-                $runArtifactPath = $this->artifacts->getDownloadDir() . '/' . DbtService::COMMAND_RUN;
+                $runArtifactPath = $this->artifacts->getDownloadDir() . '/'
+                    . $this->artifacts->findLatestRunResultsStep();
                 $compiledFinal = DbtCompileHelper::getCompiledSqlFilesContent($runArtifactPath);
             } else {
                 $this->artifacts->downloadByName('compiled_sql.json', $componentId, $configId, $branchId);
